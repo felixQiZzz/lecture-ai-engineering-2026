@@ -123,9 +123,7 @@ def open_index(path: Path):
     finally:
         db.close()
 
-
 def search(query: str) -> list[dict]:
-    """質問を埋め込み、近いページを最大RAG_TOP_K件返す。"""
     if not isinstance(query, str) or not query.strip():
         raise ValueError("検索語が空です。")
     with open_index(RAG_DB) as db:
@@ -135,8 +133,40 @@ def search(query: str) -> list[dict]:
                    vec_distance_cosine(embedding, ?) AS distance
             FROM chunks ORDER BY distance, page_id LIMIT ?
         """, (sqlite_vec.serialize_float32(vector), RAG_TOP_K))
-        return [dict(row) for row in rows]
+        hits = [dict(row) for row in rows]
 
+        results = []
+        seen_pages = set()
+
+        for hit in hits:
+            doc_id = hit["document_id"]
+            curr_page = hit["page"]
+
+            # 依次检索同一 document_id 下的 前1页、当前页、后1页
+            for target_page in (curr_page - 1, curr_page, curr_page + 1):
+                key = (doc_id, target_page)
+                if key in seen_pages:
+                    continue
+
+                if target_page == curr_page:
+                    seen_pages.add(key)
+                    results.append(hit)
+                else:
+                    # 严格限定 WHERE document_id = ? AND page = ?，确保不跨资料
+                    neighbor_row = db.execute("""
+                        SELECT page_id, document_id, lecture, document_title, section, title, page, content
+                        FROM chunks
+                        WHERE document_id = ? AND page = ?
+                    """, (doc_id, target_page)).fetchone()
+
+                    if neighbor_row is not None:
+                        seen_pages.add(key)
+                        neighbor_dict = dict(neighbor_row)
+                        # 为相邻扩展页补上 distance 字段（复用命中页的距离），保持返回字段结构一致
+                        neighbor_dict["distance"] = hit["distance"]
+                        results.append(neighbor_dict)
+
+        return results
 
 def search_graph(query: str) -> dict:
     """ベクトル検索を入口に、前後ページと共通用語で候補を広げる。"""
