@@ -73,11 +73,26 @@ aws logs tail "/aws/lambda/$(terraform output -raw chat_lambda_function_name)" -
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
+- どこまで進んだか：基礎
 - やったこと：
+- **確認時刻**：[日志输出的时间戳，例：2026-12-14T04:50:12.345Z]
+- **使用モデル**：`us.amazon.nova-lite-v1:0`（`Using model:` および `terraform output model_id` で確認）
+- **トークン数**：入力 `[inputTokens 的数字]` tokens / 出力 `[outputTokens 的数字]` tokens（ログの `usage` より）
+- **実行時間**：`[Duration 的数字]` ms（ログの `REPORT` 行より）
+- **未ログイン時の API 結果（`curl` 1 行目）**：`HTTP/2 401`（または `HTTP/1.1 401 Unauthorized`）
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
+- **画面の URL（CloudFront：`https://d1h2ottqzhw6ah.cloudfront.net/`）**：URL を知っている人であれば誰でもアクセス可能（静的ファイルの閲覧のみ）。
+- **サインアップ（Cognito User Pool）**：セルフサインアップが有効なため、有効なメールアドレスを持ち確認コードを受信できる人であれば誰でも新規登録可能。
+- **API（API Gateway + Cognito Authorizer）**：Cognito で認証済みで、有効な JWT（ID トークン）を `Authorization` ヘッダに付与した利用者のみ実行可能。
+- **ログインしないとできないこと**：認証トークンを取得できないため、API Gateway のオーソライザーで拒否され（`401 Unauthorized`）、チャットメッセージの送信や Bedrock による回答生成が一切できない。
 - AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+- **利用量の前提**：利用者 100 人 × 1 日 10 回 × 20 日 ＝ **20,000 回/月**
+- **1 回あたりのトークン数**（STEP 5 ログ `usage` より）：入力 `[T_in]` tokens / 出力 `[T_out]` tokens（※会話を継続すると過去の履歴も入力に含まれるため、実運用では入力トークンがさらに増加する）
+- **単価（`us-east-1`・Amazon Nova Lite）**：入力 $0.06 / 1M tokens、出力 $0.24 / 1M tokens
+- **推論の月額計算（無料利用枠控除前）**：
+  $$\text{月額} = 20,000 \times \left( [T_{\text{in}}] \times \frac{0.06}{1,000,000} + [T_{\text{out}}] \times \frac{0.24}{1,000,000} \right) = \mathbf{\$[計算結果]}$$
+- **その他リソースの課金について**：上記に加えて、Lambda（リクエスト数・実行時間）、API Gateway（リクエスト数）、CloudFront（データ転送量・リクエスト数）、S3（ストレージ容量・リクエスト数）、CloudWatch Logs（ログ取り込み・保存容量）にも利用量に応じた従量課金が発生する（各サービスの AWS 無料利用枠を超過した分が課金対象）。
+- 気づき・疑問：なし
 
 ### 実装 の記録
 
